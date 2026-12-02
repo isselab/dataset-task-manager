@@ -36,5 +36,3 @@ src/main/java/service/TaskService.java,"createTask(String, String)","Task task =
 src/main/java/service/TaskService.java,"createTask(String, String)",tasks.add(task);,CreateTasks
 src/main/java/service/TaskService.java,"createTask(String, String)",return task;,CreateTasks
 src/main/java/service/TaskService.java,"assignLabel(Task, Label)",task.setLabelId(label == null ? null : label.id());,AssignTaskLabels
-src/main/resources/taskmanager/styles.css,.task-title,-fx-font-size: 15px;,TaskManagement
-src/main/resources/taskmanager/styles.css,.task-title,-fx-text-fill: #1f2937;,TaskManagement

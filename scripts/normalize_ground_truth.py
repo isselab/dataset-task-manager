@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize benchmark steps into file_mappings.csv and fragments.csv (JDK 21+).
+"""Normalize step contributions into file_mappings.csv and fragments.csv (JDK 21+).
 
 Java fragments are statements/declarations; a fully annotated control statement
 includes its body. Partial control coverage is represented by its covered child
@@ -17,6 +17,7 @@ are collected once in evaluation/ground_truth/README.md, not in every step.
 
 import argparse
 import base64
+from collections import Counter
 import csv
 import io
 import json
@@ -105,7 +106,8 @@ class ExtractStatements {
 
 
 def git(*args):
-    return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True, encoding="utf-8")
+    return subprocess.check_output(["git", "-c", "safe.directory=" + ROOT.as_posix(),
+                                    "-C", str(ROOT), *args], text=True, encoding="utf-8")
 
 
 def comment_tokens(language):
@@ -137,11 +139,16 @@ def coverage(text, features, language, notes):
     result, direct, active = {}, {}, []
     for number, line in enumerate(code, 1):
         direct[number] = set()
+        deferred_end = []
         for kind, feature in comments.get(number, []):
             if feature not in features:
                 raise ValueError("Unknown feature: " + feature)
             if kind in ("begin", "end") and line.strip():
-                raise ValueError("Mixed code/block-boundary lines need an explicit policy")
+                notes.append(f"Inline &{kind}[{feature}] boundary at source line {number}; "
+                             "boundary-line code included in the annotated scope.")
+                if kind == "end":
+                    deferred_end.append(feature)
+                    continue
             if kind == "begin":
                 active.append(feature)
             elif kind == "end":
@@ -157,6 +164,15 @@ def coverage(text, features, language, notes):
                 direct[number].add(feature)
         if line.strip():
             result[number] = set(active) | direct[number]
+        for feature in deferred_end:
+            if feature not in active:
+                notes.append(f"Unmatched &end[{feature}] at source line {number}; "
+                             "ignored marker, no missing start inferred.")
+            else:
+                index = len(active) - 1 - active[::-1].index(feature)
+                if index != len(active) - 1:
+                    notes.append(f"Crossing block boundary for {feature} at source line {number}.")
+                active.pop(index)
     if active:
         raise ValueError("Unclosed inline annotations: " + ", ".join(active))
     return result, direct
@@ -292,7 +308,7 @@ def mapping_pairs(truth, name, features, candidates):
     return sorted(rows)
 
 
-def normalize_step(step_path, parser_dir):
+def normalize_ground_truth_snapshot(step_path, parser_dir):
     step = json.loads(step_path.read_text(encoding="utf-8"))
     commit = git("rev-parse", step["after_version"] + "^{commit}").strip()
     truth = step_path.parent / step["ground_truth"]
@@ -304,7 +320,7 @@ def normalize_step(step_path, parser_dir):
                      "benchmark model used for feature validation.")
     # Git archive reads every source from the same immutable version without
     # changing the checkout. No extracted source copies are persisted.
-    archive = subprocess.check_output(["git", "-C", str(ROOT), "archive", commit, "project/src"])
+    archive = subprocess.check_output(["git", "-c", "safe.directory=" + ROOT.as_posix(), "-C", str(ROOT), "archive", commit, "project/src"])
     source = {}
     with tarfile.open(fileobj=io.BytesIO(archive)) as bundle:
         for member in bundle.getmembers():
@@ -319,8 +335,73 @@ def normalize_step(step_path, parser_dir):
                      "No project mappings substituted.")
     fragments = java_fragments(source, features, parser_dir, notes)
     fragments.extend(css_fragments(source, features, notes))
+    # The benchmark's step-010 mapping file is empty despite inherited mappings
+    # in v010. Tagged ownership is used ONLY to identify inherited pairs in the
+    # next step; it never supplies missing current-reference output rows.
+    archive_all = archive
+    tagged_mappings = set()
+    with tarfile.open(fileobj=io.BytesIO(archive_all)) as bundle:
+        for member in bundle.getmembers():
+            if member.isfile() and member.name.endswith("/.feature-to-file"):
+                lines = [line.strip() for line in bundle.extractfile(member).read().decode("utf-8").splitlines() if line.strip()]
+                if len(lines) % 2:
+                    raise ValueError("Incomplete tagged mapping: " + member.name)
+                parent = Path(member.name.removeprefix("project/")).parent
+                tagged_mappings.update(((parent / target).as_posix(), feature.strip())
+                                       for target, labels in zip(lines[::2], lines[1::2])
+                                       for feature in labels.split(","))
     return dict(step=step["id"], version=step["after_version"], commit=commit,
-                mappings=mappings, folders=folder_mappings, fragments=fragments, notes=notes)
+                mappings=mappings, folders=folder_mappings, fragments=fragments, notes=notes,
+                source=source, model=model, baseline_mappings=sorted(tagged_mappings))
+
+
+def incremental_snapshot(after, before):
+    """Post-step contributions, without carrying unchanged baseline associations.
+
+    Fragment multiplicities matter. A changed canonical statement is one new unit,
+    even when it contains unchanged child code. File ownership is indivisible at
+    file granularity: retained ownership of a changed file contributes to the step.
+    """
+    remaining = Counter(map(tuple, before["fragments"]))
+    fragments = []
+    for row in after["fragments"]:
+        row = tuple(row)
+        if remaining[row]:
+            remaining[row] -= 1
+        else:
+            fragments.append(row)
+    changed_files = {path for path, text in after["source"].items()
+                     if path not in before["source"] or
+                     normalize(text, Path(path).suffix[1:]) !=
+                     normalize(before["source"][path], Path(path).suffix[1:])}
+    fragment_pairs = {(row[0], row[3]) for row in fragments}
+    old_mappings = set(map(tuple, before.get("baseline_mappings", before["mappings"])))
+    mappings = [tuple(row) for row in after["mappings"]
+                if tuple(row) not in old_mappings or row[0] in changed_files
+                or tuple(row) in fragment_pairs]
+    old_folders = set(map(tuple, before["folders"]))
+    folders = [tuple(row) for row in after["folders"]
+               if tuple(row) not in old_folders or any(
+                   path.startswith(row[0].rstrip("/") + "/") for path in changed_files)]
+    return {**after, "fragments": fragments, "mappings": mappings, "folders": folders,
+            "changed_files": sorted(changed_files), "before_commit": before.get("commit", ""),
+            "scope": "step_delta_v1", "snapshot_fragment_count": len(after["fragments"]),
+            "snapshot_mapping_count": len(after["mappings"])}
+
+
+def normalize_step(step_path, parser_dir):
+    metadata = json.loads(step_path.read_text(encoding="utf-8"))
+    after = normalize_ground_truth_snapshot(step_path, parser_dir)
+    sequence = int(metadata["before_version"][1:])
+    if sequence:
+        previous = ROOT / "benchmark" / "steps" / f"step-{sequence:03}" / "step.json"
+        before = normalize_ground_truth_snapshot(previous, parser_dir)
+    else:
+        # v000 has no feature model or annotations; its source still establishes
+        # whether an explicit whole-file mapping covers new/modified code.
+        before = dict(source={}, mappings=[], folders=[], fragments=[],
+                      commit=git("rev-parse", metadata["before_version"] + "^{commit}").strip())
+    return incremental_snapshot(after, before)
 
 
 def save_step(result):
@@ -339,7 +420,10 @@ def save_step(result):
 
 def save_notes(results):
     lines = [
-        "# Normalized ground truth", "",
+        "# Step-specific normalized ground truth", "",
+        "Scope: step_delta_v1. Each step contains only post-step contributions relative "
+        "to its declared starting version. Unchanged inherited associations are excluded. "
+        "See ../METHODOLOGY.md for comparison and averaging rules.", "",
         "Each step contains file_mappings.csv and fragments.csv. Folder mappings are "
         "saved as folder_mappings.csv only when present; all current inputs are empty.", "",
         "Fragments contain file, context, statement, feature. Paths are relative to project/. "
