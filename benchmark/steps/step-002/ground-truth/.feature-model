@@ -1,0 +1,11 @@
+TaskManager
+    TaskManagement
+        CreateTasks
+        CompleteTasks
+        FindTasks
+            KeywordSearch
+            StatusFilter
+    Labels
+        CreateLabels
+        AssignTaskLabels
+        PersistLabels
