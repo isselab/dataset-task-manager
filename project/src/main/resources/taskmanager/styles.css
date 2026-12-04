@@ -7,3 +7,10 @@
     -fx-font-weight: bold;
     -fx-text-fill: #1f2937;
 }
+
+.task-label {
+    -fx-background-color: #dbeafe;
+    -fx-text-fill: #1e40af;
+    -fx-padding: 2 8 2 8;
+    -fx-background-radius: 10;
+}

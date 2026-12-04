@@ -1,0 +1,10 @@
+TaskManager
+    Tasks
+        CreateTask
+        TaskPersistence
+    Labels
+        CreateLabel
+        AssignLabel
+        RemoveLabel
+        ShowLabel
+        LabelPersistence
