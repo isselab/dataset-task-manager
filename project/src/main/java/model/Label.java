@@ -1,4 +1,4 @@
 package model;
 
-public record Label(String id, String name) {
+public record Label(String id, String name, String color) {
 }

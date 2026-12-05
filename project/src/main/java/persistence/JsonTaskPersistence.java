@@ -29,7 +29,8 @@ public final class JsonTaskPersistence {
             if (i > 0) json.append(',');
             Label label = labelService.getLabels().get(i);
             json.append("{\"id\":\"").append(escape(label.id())).append("\",\"name\":\"")
-                    .append(escape(label.name())).append("\"}");
+                    .append(escape(label.name())).append("\",\"color\":\"")
+                    .append(escape(label.color())).append("\"}");
         }
         json.append("],\"tasks\":[");
         for (int i = 0; i < taskService.getTasks().size(); i++) {
@@ -37,9 +38,12 @@ public final class JsonTaskPersistence {
             Task task = taskService.getTasks().get(i);
             json.append("{\"id\":\"").append(escape(task.getId())).append("\",\"title\":\"")
                     .append(escape(task.getTitle())).append("\",\"description\":\"")
-                    .append(escape(task.getDescription())).append("\",\"labelId\":");
-            if (task.getLabelId() == null) json.append("null");
-            else json.append('\"').append(escape(task.getLabelId())).append('\"');
+                    .append(escape(task.getDescription())).append("\",\"labelIds\":[");
+            for (int j = 0; j < task.getLabelIds().size(); j++) {
+                if (j > 0) json.append(',');
+                json.append('\"').append(escape(task.getLabelIds().get(j))).append('\"');
+            }
+            json.append(']');
             json.append(",\"completed\":").append(task.isCompleted());
             json.append('}');
         }
@@ -87,8 +91,13 @@ public final class JsonTaskPersistence {
                 String id = readStringField("id");
                 expect(',');
                 String name = readStringField("name");
+                String color = LabelService.DEFAULT_COLOR;
+                if (at(',')) {
+                    expect(',');
+                    color = readStringField("color");
+                }
                 expect('}');
-                result.add(new Label(id, name));
+                result.add(new Label(id, name, color));
                 consumeComma();
             }
             return result;
@@ -109,8 +118,7 @@ public final class JsonTaskPersistence {
                     description = readStringField("description");
                     expect(',');
                 }
-                expectField("labelId");
-                String labelId = atString("null") ? readNull() : readString();
+                List<String> labelIds = readLabelIds();
                 boolean completed = false;
                 if (at(',')) {
                     expect(',');
@@ -118,10 +126,37 @@ public final class JsonTaskPersistence {
                     completed = readBoolean();
                 }
                 expect('}');
-                result.add(new Task(id, title, description, labelId, completed));
+                result.add(new Task(id, title, description, labelIds, completed));
                 consumeComma();
             }
             return result;
+        }
+
+        private List<String> readLabelIds() {
+            skipWhitespace();
+            expect('"');
+            int start = position;
+            while (json.charAt(position) != '"') position++;
+            String field = json.substring(start, position);
+            position++;
+            skipWhitespace();
+            expect(':');
+            List<String> ids = new ArrayList<>();
+            if (field.equals("labelIds")) {
+                expect('[');
+                while (!at(']')) {
+                    ids.add(readString());
+                    consumeComma();
+                }
+                expect(']');
+            } else if (field.equals("labelId")) {
+                // Legacy format: a single label id or null.
+                if (atString("null")) readNull();
+                else ids.add(readString());
+            } else {
+                throw new IllegalArgumentException();
+            }
+            return ids;
         }
 
         private String readStringField(String field) {

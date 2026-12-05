@@ -4,14 +4,15 @@ import model.Task;
 import persistence.JsonTaskPersistence;
 import service.LabelService;
 import service.TaskService;
-import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
-import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.MenuButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.paint.Color;
 
 public final class TaskDialogController extends ListCell<Task> {
     private final TaskService taskService;
@@ -33,19 +34,32 @@ public final class TaskDialogController extends ListCell<Task> {
         }
         Label taskTitle = new Label(task.getTitle());
         taskTitle.getStyleClass().add("task-title");
-        ChoiceBox<LabelOption> selector = new ChoiceBox<>();
-        selector.getItems().add(new LabelOption(null, "No label"));
-        labelService.getLabels().stream().map(label -> new LabelOption(label.id(), label.name())).forEach(selector.getItems()::add);
-        selector.getSelectionModel().select(selector.getItems().stream()
-                .filter(option -> java.util.Objects.equals(option.id(), task.getLabelId()))
-                .findFirst().orElse(selector.getItems().getFirst()));
-        selector.setOnAction(event -> {
-            LabelOption option = selector.getValue();
-            if (option.id() == null) taskService.removeLabel(task);
-            else taskService.assignLabel(task, labelService.getLabels().stream().filter(label -> label.id().equals(option.id())).findFirst().orElse(null));
-            persistence.save(taskService, labelService);
-            updateItem(task, false);
-        });
+        // &begin[AssignTaskLabels]
+        MenuButton labelMenu = new MenuButton("Labels");
+        for (model.Label label : labelService.getLabels()) {
+            CheckMenuItem item = new CheckMenuItem(label.name());
+            item.setSelected(task.getLabelIds().contains(label.id()));
+            item.setOnAction(event -> {
+                if (item.isSelected()) taskService.assignLabel(task, label);
+                else taskService.removeLabel(task, label);
+                persistence.save(taskService, labelService);
+                updateItem(task, false);
+            });
+            labelMenu.getItems().add(item);
+        }
+        // &end[AssignTaskLabels]
+        // &begin[AssignTaskLabels,DisplayLabelColor]
+        HBox labelChips = new HBox(4);
+        for (model.Label label : labelService.getLabels()) {
+            if (!task.getLabelIds().contains(label.id())) continue;
+            Label chip = new Label(label.name());
+            chip.getStyleClass().add("label-chip");
+            Color background = Color.web(label.color());
+            String textColor = (0.299 * background.getRed() + 0.587 * background.getGreen() + 0.114 * background.getBlue()) > 0.6 ? "#1f2937" : "white";
+            chip.setStyle("-fx-background-color: " + label.color() + "; -fx-text-fill: " + textColor + ";");
+            labelChips.getChildren().add(chip);
+        }
+        // &end[AssignTaskLabels,DisplayLabelColor]
         // &begin[StatusFilter]
         CheckBox completed = new CheckBox("Completed");
         completed.setSelected(task.isCompleted());
@@ -54,13 +68,9 @@ public final class TaskDialogController extends ListCell<Task> {
             persistence.save(taskService, labelService);
         });
         // &end[StatusFilter]
-        HBox row = new HBox(12, taskTitle, completed, selector);
+        HBox row = new HBox(12, taskTitle, labelChips, completed, labelMenu); // &line[AssignTaskLabels,DisplayLabelColor]
         row.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(taskTitle, Priority.ALWAYS);
         setGraphic(row);
-    }
-
-    private record LabelOption(String id, String name) {
-        @Override public String toString() { return name; }
     }
 }

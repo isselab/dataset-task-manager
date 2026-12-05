@@ -7,3 +7,7 @@ TaskManager
         CreateLabels
         AssignTaskLabels
         PersistLabels
+        SelectLabelColor
+        DisplayLabelColor
+        RenameLabels
+        DeleteLabels
