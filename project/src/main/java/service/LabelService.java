@@ -1,7 +1,8 @@
 package service;
 
 import model.Label;
-import model.Task; // &line[RenameLabels]
+import model.Task;
+import repository.LabelRepository;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
@@ -9,6 +10,11 @@ import java.util.UUID;
 
 public final class LabelService {
     private final ObservableList<Label> labels = FXCollections.observableArrayList();
+    private final LabelRepository repository;
+
+    public LabelService(LabelRepository repository) {
+        this.repository = repository;
+    }
 
     public ObservableList<Label> getLabels() {
         return labels;
@@ -59,4 +65,14 @@ public final class LabelService {
     public void restore(Label label) {
         labels.add(label);
     }
+
+    // &begin[PersistLabels]
+    public void load() {
+        repository.findAll().forEach(this::restore);
+    }
+
+    public void save() {
+        repository.saveAll(labels);
+    }
+    // &end[PersistLabels]
 }
