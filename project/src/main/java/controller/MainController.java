@@ -1,11 +1,14 @@
 package controller;
 
+import model.Priority;
 import model.Task;
 import persistence.JsonTaskPersistence;
 import service.LabelService;
 import service.TaskService;
 import javafx.geometry.Insets;
 import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
+import java.util.Comparator;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ColorPicker;
@@ -36,12 +39,16 @@ public final class MainController {
         taskInput.setPromptText("New task");
         TextField descriptionInput = new TextField();
         descriptionInput.setPromptText("Description (optional)");
+        ComboBox<Priority> priorityInput = new ComboBox<>(); // &line[SelectPriority]
+        priorityInput.getItems().addAll(Priority.values()); // &line[SelectPriority]
+        priorityInput.setValue(Priority.MEDIUM); // &line[SelectPriority]
         Button addTask = new Button("Add task");
         addTask.setOnAction(event -> {
             if (!taskInput.getText().trim().isEmpty()) {
-                taskService.createTask(taskInput.getText(), descriptionInput.getText());
+                taskService.createTask(taskInput.getText(), descriptionInput.getText(), priorityInput.getValue()); // &line[SelectPriority]
                 taskInput.clear();
                 descriptionInput.clear();
+                priorityInput.setValue(Priority.MEDIUM); // &line[SelectPriority]
                 persistence.save(taskService, labelService);
             }
         });
@@ -71,8 +78,18 @@ public final class MainController {
             applyTaskFilters.run();
         });
         // &end[StatusFilter]
-        ListView<Task> taskList = new ListView<>(filteredTasks);
-        taskList.setCellFactory(view -> new TaskDialogController(taskService, labelService, persistence));
+        // &begin[SortByPriority]
+        Comparator<Task> openFirstByPriority = Comparator
+                .comparing(Task::isCompleted)
+                .thenComparing(Task::getPriority, Comparator.reverseOrder());
+        SortedList<Task> sortedTasks = new SortedList<>(filteredTasks, openFirstByPriority);
+        Runnable resortTasks = () -> {
+            sortedTasks.setComparator(null);
+            sortedTasks.setComparator(openFirstByPriority);
+        };
+        // &end[SortByPriority]
+        ListView<Task> taskList = new ListView<>(sortedTasks); // &line[SortByPriority]
+        taskList.setCellFactory(view -> new TaskDialogController(taskService, labelService, persistence, resortTasks));
         VBox.setVgrow(taskList, Priority.ALWAYS);
 
         // &begin[CreateLabels]
@@ -138,7 +155,7 @@ public final class MainController {
         });
         // &end[DeleteLabels]
 
-        HBox taskForm = new HBox(8, taskInput, descriptionInput, addTask); // &line[CreateTasks]
+        HBox taskForm = new HBox(8, taskInput, descriptionInput, priorityInput, addTask); // &line[CreateTasks,SelectPriority]
         HBox.setHgrow(taskInput, Priority.ALWAYS);
         HBox.setHgrow(descriptionInput, Priority.ALWAYS);
         HBox labelForm = new HBox(8, labelInput, labelColor, addLabel);

@@ -3,6 +3,12 @@ TaskManager
         CreateTasks
         KeywordSearch
         StatusFilter
+        TaskPriority
+            SelectPriority
+            EditPriority
+            ShowPriority
+            PersistPriority
+            SortByPriority
     Labels
         CreateLabels
         RenameLabels

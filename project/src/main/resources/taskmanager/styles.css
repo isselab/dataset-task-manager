@@ -14,3 +14,8 @@
     -fx-text-fill: #1f2937;
 }
 /* &end[TaskManagement] */
+
+.priority-badge { -fx-padding: 2 8 2 8; -fx-background-radius: 10; -fx-text-fill: white; -fx-font-size: 11px; }
+.priority-low { -fx-background-color: #16a34a; }
+.priority-medium { -fx-background-color: #d97706; }
+.priority-high { -fx-background-color: #dc2626; }

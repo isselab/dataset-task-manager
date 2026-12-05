@@ -4,6 +4,7 @@ import model.Task;
 import persistence.JsonTaskPersistence;
 import service.LabelService;
 import service.TaskService;
+import model.Priority;
 import javafx.geometry.Pos;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
@@ -21,8 +22,11 @@ public final class TaskDialogController extends ListCell<Task> {
     private final TaskService taskService;
     private final LabelService labelService;
     private final JsonTaskPersistence persistence;
+    private final Runnable resortTasks;
 
-    public TaskDialogController(TaskService taskService, LabelService labelService, JsonTaskPersistence persistence) {
+    public TaskDialogController(TaskService taskService, LabelService labelService, JsonTaskPersistence persistence,
+                                Runnable resortTasks) {
+        this.resortTasks = resortTasks;
         this.taskService = taskService;
         this.labelService = labelService;
         this.persistence = persistence;
@@ -67,10 +71,26 @@ public final class TaskDialogController extends ListCell<Task> {
         completed.setOnAction(event -> {
             task.setCompleted(completed.isSelected());
             persistence.save(taskService, labelService);
+            resortTasks.run(); // &line[SortByPriority]
         });
         // &end[StatusFilter]
+        // &begin[EditPriority]
+        ChoiceBox<Priority> prioritySelector = new ChoiceBox<>();
+        prioritySelector.getItems().addAll(Priority.values());
+        prioritySelector.setValue(task.getPriority());
+        prioritySelector.setOnAction(event -> {
+            task.setPriority(prioritySelector.getValue());
+            persistence.save(taskService, labelService);
+            updateItem(task, false);
+            resortTasks.run(); // &line[SortByPriority]
+        });
+        // &end[EditPriority]
+        // &begin[ShowPriority]
+        Label priorityBadge = new Label(task.getPriority().name());
+        priorityBadge.getStyleClass().addAll("priority-badge", "priority-" + task.getPriority().name().toLowerCase());
+        // &end[ShowPriority]
         VBox labels = new VBox(4, labelChips, selector);
-        HBox row = new HBox(12, taskTitle, completed, labels);
+        HBox row = new HBox(12, taskTitle, priorityBadge, prioritySelector, completed, labels); // &line[ShowPriority,EditPriority]
         row.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(taskTitle, Priority.ALWAYS);
         setGraphic(row);

@@ -1,6 +1,7 @@
 package persistence;
 
 import model.Label;
+import model.Priority;
 import model.Task;
 import service.LabelService;
 import service.TaskService;
@@ -45,6 +46,7 @@ public final class JsonTaskPersistence {
             }
             json.append(']');
             json.append(",\"completed\":").append(task.isCompleted());
+            json.append(",\"priority\":\"").append(task.getPriority().name()).append('\"'); // &line[PersistPriority]
             json.append('}');
         }
         json.append("]}");
@@ -134,8 +136,16 @@ public final class JsonTaskPersistence {
                     expectField("completed");
                     completed = readBoolean();
                 }
+                // &begin[PersistPriority]
+                Priority priority = Priority.MEDIUM;
+                if (at(',')) {
+                    expect(',');
+                    expectField("priority");
+                    priority = Priority.parse(readString());
+                }
+                // &end[PersistPriority]
                 expect('}');
-                result.add(new Task(id, title, description, labelIds, completed));
+                result.add(new Task(id, title, description, labelIds, completed, priority));
                 consumeComma();
             }
             return result;

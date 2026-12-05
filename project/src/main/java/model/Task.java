@@ -9,6 +9,7 @@ public final class Task {
     private final String description;
     private final List<String> labelIds;
     private boolean completed;
+    private Priority priority;
 
     public Task(String id, String title) {
         this(id, title, "", null);
@@ -27,6 +28,11 @@ public final class Task {
     }
 
     public Task(String id, String title, String description, List<String> labelIds, boolean completed) {
+        this(id, title, description, labelIds, completed, Priority.MEDIUM);
+    }
+
+    public Task(String id, String title, String description, List<String> labelIds, boolean completed, Priority priority) {
+        this.priority = priority == null ? Priority.MEDIUM : priority;
         this.id = id;
         this.title = title;
         this.description = description == null ? "" : description;
@@ -57,6 +63,16 @@ public final class Task {
     public void setCompleted(boolean completed) {
         this.completed = completed;
     }
+
+    // &begin[TaskPriority]
+    public Priority getPriority() {
+        return priority;
+    }
+
+    public void setPriority(Priority priority) {
+        this.priority = priority == null ? Priority.MEDIUM : priority;
+    }
+    // &end[TaskPriority]
 
     public void setLabelIds(List<String> labelIds) {
         this.labelIds.clear();

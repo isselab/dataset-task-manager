@@ -1,0 +1,17 @@
+TaskManager
+    TaskManagement
+        CreateTasks
+        KeywordSearch
+        StatusFilter
+        TaskPriority
+            SelectPriority
+            EditPriority
+            ShowPriority
+            PersistPriority
+            SortByPriority
+    Labels
+        CreateLabels
+        RenameLabels
+        DeleteLabels
+        AssignTaskLabels
+        PersistLabels
