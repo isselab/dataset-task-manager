@@ -49,7 +49,11 @@ public final class TaskDialogController extends ListCell<Task> {
         overdue.setVisible(task.isOverdue());
         overdue.setManaged(task.isOverdue());
 
-        HBox row = new HBox(12, title, status, priority, dueDate, overdue, tags);
+        Label recurrence = new Label(task.getRecurrence().toString()); // &line[SetTaskRecurrence]
+        recurrence.setVisible(task.getRecurrence() != model.TaskRecurrence.NONE); // &line[SetTaskRecurrence]
+        recurrence.setManaged(recurrence.isVisible()); // &line[SetTaskRecurrence]
+
+        HBox row = new HBox(12, title, status, priority, dueDate, recurrence, overdue, tags);
         row.setAlignment(Pos.CENTER_LEFT);
         setGraphic(row);
         row.setOnMouseClicked(event -> new TaskDetailsController(taskService, tagService).show(task)); // &line[TaskManagement]

@@ -3,6 +3,7 @@ package controller;
 import model.Subtask;
 import model.Task;
 import model.TaskPriority;
+import model.TaskRecurrence;
 import service.TagService;
 import service.TaskService;
 import javafx.geometry.Insets;
@@ -20,6 +21,9 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+
+import java.util.ArrayList;
+import java.util.List;
 
 
 public final class TaskDetailsController {
@@ -44,14 +48,7 @@ public final class TaskDetailsController {
         TextArea description = new TextArea(task.getDescription());
         description.setPromptText("Description");
         description.setPrefRowCount(3);
-        Button saveDetails = new Button("Save changes");
-        saveDetails.setOnAction(event -> {
-            if (taskService.renameTask(task, title.getText())) {
-                task.setDescription(description.getText());
-                saveTask(task);
-            }
-        });
-        details.getChildren().addAll(title, description, saveDetails);
+        details.getChildren().addAll(title, description);
 
         details.getChildren().add(sectionLabel("Status and scheduling"));
         CheckBox completed = new CheckBox("Completed");
@@ -61,14 +58,10 @@ public final class TaskDetailsController {
         priority.setValue(task.getPriority());
         DatePicker dueDate = new DatePicker(task.getDueDate()); // &line[TaskDueDates]
         dueDate.setPromptText("Due date");
-        Button saveStatus = new Button("Save status and schedule");
-        saveStatus.setOnAction(event -> {
-            task.setCompleted(completed.isSelected());
-            task.setPriority(priority.getValue());
-            task.setDueDate(dueDate.getValue());
-            saveTask(task);
-        });
-        details.getChildren().addAll(new HBox(8, completed, priority, dueDate), saveStatus);
+        ChoiceBox<TaskRecurrence> recurrence = new ChoiceBox<>(); // &line[SetTaskRecurrence]
+        recurrence.getItems().addAll(TaskRecurrence.values()); // &line[SetTaskRecurrence]
+        recurrence.setValue(task.getRecurrence()); // &line[SetTaskRecurrence]
+        details.getChildren().add(new HBox(8, completed, priority, dueDate, recurrence));
 
         details.getChildren().add(sectionLabel("Tags"));
         HBox tagChips = new HBox(4);
@@ -77,17 +70,16 @@ public final class TaskDetailsController {
         tagService.getTags().stream().map(tag -> new TagOption(tag.id(), tag.name()))
                 .forEach(tagSelector.getItems()::add);
         tagSelector.getSelectionModel().selectFirst();
+        List<String> pendingTagIds = new ArrayList<>(task.getTagIds());
         Runnable refreshTags = () -> {
             tagChips.getChildren().clear();
-            tagService.getTags().stream().filter(tag -> task.getTagIds().contains(tag.id()))
+            tagService.getTags().stream().filter(tag -> pendingTagIds.contains(tag.id()))
                     .map(tag -> new Label(tag.name())).forEach(tagChips.getChildren()::add);
         };
         tagSelector.setOnAction(event -> {
             TagOption option = tagSelector.getValue();
             if (option.id() != null) {
-                tagService.getTags().stream().filter(tag -> tag.id().equals(option.id())).findFirst()
-                        .ifPresent(tag -> taskService.assignTag(task, tag));
-                saveTask(task);
+                if (!pendingTagIds.contains(option.id())) pendingTagIds.add(option.id()); // &line[AssignTaskTags]
                 refreshTags.run();
                 tagSelector.getSelectionModel().selectFirst();
             }
@@ -100,20 +92,50 @@ public final class TaskDetailsController {
         details.getChildren().add(subtasks);
 
         details.getChildren().add(sectionLabel("Task actions"));
-        Button delete = new Button("Delete"); // &line[DeleteTasks]
+        Button save = new Button("Save");
+        save.setOnAction(event -> {
+            if (!taskService.renameTask(task, title.getText())) return; // &line[RenameTasks]
+            task.setDescription(description.getText());
+            boolean wasCompleted = task.isCompleted();
+            task.setCompleted(completed.isSelected());
+            task.setPriority(priority.getValue()); // &line[TaskPriorityLevels]
+            task.setDueDate(dueDate.getValue()); // &line[TaskDueDates]
+            task.setTagIds(pendingTagIds); // &line[AssignTaskTags]
+            task.setRecurrence(recurrence.getValue()); // &line[SetTaskRecurrence]
+            if (!wasCompleted && task.isCompleted()) taskService.createNextOccurrence(task); // &line[CreateNextOccurrence]
+            saveTask(task);
+        });
+        Button delete = new Button("Delete Task"); // &line[DeleteTasks]
         delete.setOnAction(event -> {
             Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION,
                     "Delete task \"" + task.getTitle() + "\"?", ButtonType.CANCEL, ButtonType.OK);
             confirmation.setTitle("Delete task");
             confirmation.setHeaderText("Delete this task?");
             confirmation.showAndWait().filter(ButtonType.OK::equals).ifPresent(button -> {
-                if (taskService.deleteTask(task)) {
+                boolean deleted;
+                if (task.getRecurrence() == TaskRecurrence.NONE) {
+                    deleted = taskService.deleteTask(task);
+                } else {
+                    // &begin[DeleteOccurrence,DeleteRecurringSeries]
+                    ButtonType onlyThis = new ButtonType("This occurrence");
+                    ButtonType wholeSeries = new ButtonType("Entire series");
+                    Alert scope = new Alert(Alert.AlertType.CONFIRMATION,
+                            "Delete only this occurrence or the complete recurring series?",
+                            onlyThis, wholeSeries, ButtonType.CANCEL);
+                    scope.setTitle("Delete recurring task");
+                    scope.setHeaderText("This task repeats");
+                    ButtonType choice = scope.showAndWait().orElse(ButtonType.CANCEL);
+                    deleted = choice == onlyThis ? taskService.deleteOccurrence(task)
+                            : choice == wholeSeries && taskService.deleteSeries(task);
+                    // &end[DeleteOccurrence,DeleteRecurringSeries]
+                }
+                if (deleted) {
                     saveTask(task);
                     stage.close();
                 }
             });
         });
-        HBox actions = new HBox(8, delete);
+        HBox actions = new HBox(8, save, delete);
         details.getChildren().add(actions);
         stage.setScene(new Scene(details, 560, 680));
         stage.show();
@@ -121,6 +143,12 @@ public final class TaskDetailsController {
     // &begin[Subtasks]
     private VBox createSubtasks(Task task) {
         VBox content = new VBox(4);
+        populateSubtasks(content, task);
+        return content;
+    }
+
+    private void populateSubtasks(VBox content, Task task) {
+        content.getChildren().clear();
         TextField input = new TextField(); // &line[AddSubtasks]
         input.setPromptText("New subtask");
         Button add = new Button("Add");
@@ -160,13 +188,10 @@ public final class TaskDetailsController {
             HBox.setHgrow(title, Priority.ALWAYS);
             content.getChildren().add(row);
         }
-        return content;
     }
 
     private void rebuildSubtasks(VBox content, Task task) {
-        content.getChildren().clear();
-        VBox rebuilt = createSubtasks(task);
-        content.getChildren().addAll(rebuilt.getChildren());
+        populateSubtasks(content, task);
     }
     // &end[Subtasks]
 

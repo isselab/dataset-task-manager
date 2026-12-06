@@ -4,6 +4,7 @@ import model.Tag;
 import model.Task;
 import model.TaskPriority;
 import model.Subtask;
+import model.TaskRecurrence;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -56,6 +57,7 @@ final class JsonFileStore {
                 json.append('"').append(escape(task.getTagIds().get(j))).append('"');
             }
             json.append("],\"completed\":").append(task.isCompleted());
+            // &begin[PersistSubtasks]
             json.append(",\"subtasks\":[");
             for (int j = 0; j < task.getSubtasks().size(); j++) {
                 if (j > 0) json.append(',');
@@ -66,6 +68,8 @@ final class JsonFileStore {
             }
             json.append("]");
             // &end[PersistSubtasks]
+            json.append(",\"recurrence\":\"").append(task.getRecurrence().name()).append('"'); // &line[PersistRecurrence]
+            json.append(",\"seriesId\":\"").append(escape(task.getSeriesId())).append('"'); // &line[PersistRecurrence,DeleteRecurringSeries]
             json.append('}');
         }
         json.append("]}");
@@ -150,7 +154,20 @@ final class JsonFileStore {
                     expect(']');
                 }
                 // &end[PersistSubtasks]
-                expect('}'); result.add(new Task(id, title, description, tagIds, completed, priority, dueDate, subtasks)); consumeComma();
+                // &begin[PersistRecurrence]
+                TaskRecurrence recurrence = TaskRecurrence.NONE;
+                String seriesId = null;
+                if (at(',')) {
+                    expect(','); expectField("recurrence");
+                    recurrence = TaskRecurrence.valueOf(readString());
+                }
+                if (at(',')) {
+                    expect(','); expectField("seriesId");
+                    seriesId = readString();
+                }
+                // &end[PersistRecurrence]
+                expect('}'); Task task = new Task(id, title, description, tagIds, completed, priority, dueDate, subtasks, recurrence);
+                task.setSeriesId(seriesId); result.add(task); consumeComma();
             }
             return result;
         }

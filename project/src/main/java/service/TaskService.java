@@ -4,9 +4,11 @@ import model.Tag;
 import model.Task;
 import model.TaskPriority;
 import model.Subtask;
+import model.TaskRecurrence;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
+import java.util.List;
 import java.util.UUID;
 import repository.TaskRepository;
 
@@ -114,6 +116,39 @@ public final class TaskService {
     }
     // &end[DeleteSubtasks]
     // &end[Subtasks]
+
+    // &begin[CreateNextOccurrence]
+    public Task createNextOccurrence(Task task) {
+        if (task == null || !tasks.contains(task) || task.getRecurrence() == TaskRecurrence.NONE) return null;
+        Task next = new Task(UUID.randomUUID().toString(), task.getTitle(), task.getDescription(),
+                task.getTagIds(), false, task.getPriority(),
+                task.getDueDate() == null ? null : task.getRecurrence().next(task.getDueDate()),
+                List.of(), task.getRecurrence());
+        next.setSeriesId(task.getSeriesId());
+        tasks.add(next);
+        return next;
+    }
+    // &end[CreateNextOccurrence]
+
+    // &begin[DeleteOccurrence]
+    public boolean deleteOccurrence(Task task) {
+        if (task == null || !tasks.contains(task)) return false;
+        if (!task.isCompleted()) createNextOccurrence(task); // &line[CreateNextOccurrence]
+        return deleteTask(task); // &line[DeleteTasks]
+    }
+    // &end[DeleteOccurrence]
+
+    // &begin[DeleteRecurringSeries]
+    public boolean deleteSeries(Task task) {
+        if (task == null || !tasks.contains(task)) return false;
+        String seriesId = task.getSeriesId();
+        List<Task> members = tasks.stream()
+                .filter(t -> t == task || (t.getRecurrence() != TaskRecurrence.NONE && seriesId.equals(t.getSeriesId())))
+                .toList();
+        members.forEach(this::deleteTask); // &line[DeleteTasks]
+        return true;
+    }
+    // &end[DeleteRecurringSeries]
 
     // &begin[DeleteTasks]
     public boolean deleteTask(Task task) {

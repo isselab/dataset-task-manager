@@ -6,6 +6,12 @@ TaskManager
         TaskPriorityLevels
         TaskOrdering
         TaskDueDates
+        RecurringTasks
+            SetTaskRecurrence
+            CreateNextOccurrence
+            DeleteOccurrence
+            DeleteRecurringSeries
+            PersistRecurrence
         Subtasks
             AddSubtasks
             RenameSubtasks

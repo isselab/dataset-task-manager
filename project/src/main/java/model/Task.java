@@ -13,6 +13,8 @@ public final class Task {
     private TaskPriority priority;
     private LocalDate dueDate;
     private final List<Subtask> subtasks;
+    private TaskRecurrence recurrence = TaskRecurrence.NONE;
+    private String seriesId;
 
     public Task(String id, String title) {
         this(id, title, "", null);
@@ -42,6 +44,13 @@ public final class Task {
     public Task(String id, String title, String description, List<String> tagIds,
                 boolean completed, TaskPriority priority, LocalDate dueDate) {
         this(id, title, description, tagIds, completed, priority, dueDate, List.of());
+    }
+
+    public Task(String id, String title, String description, List<String> tagIds,
+                boolean completed, TaskPriority priority, LocalDate dueDate, List<Subtask> subtasks,
+                TaskRecurrence recurrence) {
+        this(id, title, description, tagIds, completed, priority, dueDate, subtasks);
+        setRecurrence(recurrence); // &line[SetTaskRecurrence]
     }
 
     public Task(String id, String title, String description, List<String> tagIds,
@@ -123,6 +132,26 @@ public final class Task {
     public void removeTagId(String tagId) {
         tagIds.remove(tagId);
     }
+
+    // &begin[SetTaskRecurrence]
+    public TaskRecurrence getRecurrence() {
+        return recurrence;
+    }
+
+    public void setRecurrence(TaskRecurrence recurrence) {
+        this.recurrence = recurrence == null ? TaskRecurrence.NONE : recurrence;
+    }
+    // &end[SetTaskRecurrence]
+
+    // &begin[DeleteRecurringSeries]
+    public String getSeriesId() {
+        return seriesId == null ? id : seriesId;
+    }
+
+    public void setSeriesId(String seriesId) {
+        this.seriesId = seriesId;
+    }
+    // &end[DeleteRecurringSeries]
 
     public List<Subtask> getSubtasks() {
         return List.copyOf(subtasks);
