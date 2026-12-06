@@ -52,6 +52,13 @@ public final class TaskService {
         if (index >= 0) tasks.set(index, task);
     }
 
+    // &begin[TaskDueDates]
+    public void setDueDate(Task task, java.time.LocalDate dueDate) {
+        task.setDueDate(dueDate);
+        refreshTask(task);
+    }
+    // &end[TaskDueDates]
+
     // &begin[RenameTasks]
     public boolean renameTask(Task task, String title) {
         if (task == null || !tasks.contains(task) || title == null || title.trim().isEmpty()) {

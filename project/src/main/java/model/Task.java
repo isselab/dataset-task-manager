@@ -1,5 +1,6 @@
 package model;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -10,6 +11,7 @@ public final class Task {
     private final List<String> tagIds;
     private boolean completed;
     private TaskPriority priority;
+    private LocalDate dueDate;
 
     public Task(String id, String title) {
         this(id, title, "", null);
@@ -33,6 +35,12 @@ public final class Task {
 
     public Task(String id, String title, String description, List<String> tagIds,
                 boolean completed, TaskPriority priority) {
+        this(id, title, description, tagIds, completed, priority, null);
+    }
+
+    public Task(String id, String title, String description, List<String> tagIds,
+                boolean completed, TaskPriority priority, LocalDate dueDate) {
+        this.dueDate = dueDate;
         this.id = id;
         this.title = title;
         this.description = description == null ? "" : description;
@@ -81,6 +89,22 @@ public final class Task {
     public void setPriority(TaskPriority priority) {
         this.priority = priority == null ? TaskPriority.MEDIUM : priority;
     }
+
+    // &begin[TaskDueDates]
+    public LocalDate getDueDate() {
+        return dueDate;
+    }
+
+    public void setDueDate(LocalDate dueDate) {
+        this.dueDate = dueDate;
+    }
+    // &end[TaskDueDates]
+
+    // &begin[OverdueTasks]
+    public boolean isOverdue(LocalDate today) {
+        return !completed && dueDate != null && dueDate.isBefore(today);
+    }
+    // &end[OverdueTasks]
 
     public void setTagIds(List<String> tagIds) {
         this.tagIds.clear();

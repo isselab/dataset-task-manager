@@ -2,6 +2,7 @@ package service;
 
 import model.Task;
 
+import java.time.LocalDate;
 import java.util.Comparator;
 
 public final class TaskOrdering {
@@ -9,7 +10,11 @@ public final class TaskOrdering {
     }
 
     public static Comparator<Task> defaultComparator() {
-        return Comparator.comparing(Task::isCompleted)
+        Comparator<Task> ordering = Comparator.comparing(Task::isCompleted)
                 .thenComparing(Task::getPriority, Comparator.reverseOrder());
+        ordering = ordering.thenComparing(task -> !task.isOverdue(LocalDate.now())); // &line[OverdueTasks]
+        ordering = ordering.thenComparing(Task::getDueDate,
+                Comparator.nullsLast(Comparator.naturalOrder())); // &line[TaskDueDates]
+        return ordering;
     }
 }

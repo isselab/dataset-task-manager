@@ -5,6 +5,8 @@ TaskManager
         RenameTasks
         TaskPriorityLevels
         TaskOrdering
+        TaskDueDates
+            OverdueTasks
     TaskQuery
     PersistTasks
     Tags

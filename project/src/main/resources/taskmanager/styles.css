@@ -14,3 +14,18 @@
     -fx-text-fill: #1f2937;
 }
 /* &end[TaskManagement] */
+
+/* &begin[OverdueTasks] */
+.overdue-badge {
+    -fx-background-color: #dc2626;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-padding: 2 8 2 8;
+    -fx-background-radius: 10;
+}
+
+.overdue-date .text-field {
+    -fx-text-fill: #dc2626;
+    -fx-border-color: #dc2626;
+}
+/* &end[OverdueTasks] */

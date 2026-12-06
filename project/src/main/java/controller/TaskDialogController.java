@@ -7,6 +7,7 @@ import service.TaskService;
 import javafx.geometry.Pos;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -62,6 +63,24 @@ public final class TaskDialogController extends ListCell<Task> {
             tagService.save();
         });
         // &end[TaskPriorityLevels]
+        // &begin[TaskDueDates]
+        DatePicker dueDateSelector = new DatePicker(task.getDueDate());
+        dueDateSelector.setPromptText("Due date");
+        dueDateSelector.setOnAction(event -> {
+            taskService.setDueDate(task, dueDateSelector.getValue());
+            taskService.save();
+        });
+        // &end[TaskDueDates]
+        // &begin[OverdueTasks]
+        boolean overdue = task.isOverdue(java.time.LocalDate.now());
+        Label overdueBadge = new Label("Overdue");
+        overdueBadge.getStyleClass().add("overdue-badge");
+        overdueBadge.setVisible(overdue);
+        overdueBadge.setManaged(overdue);
+        if (overdue) {
+            dueDateSelector.getStyleClass().add("overdue-date");
+        }
+        // &end[OverdueTasks]
         // &begin[AssignTaskTags]
         ChoiceBox<TagOption> selector = new ChoiceBox<>();
         selector.getItems().add(new TagOption(null, "Add tag..."));
@@ -111,7 +130,7 @@ public final class TaskDialogController extends ListCell<Task> {
             });
         });
         // &end[DeleteTasks]
-        HBox row = new HBox(12, titleInput, prioritySelector, completed, tags); // &line[TaskPriorityLevels]
+        HBox row = new HBox(12, titleInput, prioritySelector, dueDateSelector, overdueBadge, completed, tags); // &line[TaskPriorityLevels,TaskDueDates,OverdueTasks]
         row.getChildren().add(delete); // &line[DeleteTasks]
         row.getChildren().add(rename); // &line[RenameTasks]
         row.setAlignment(Pos.CENTER_LEFT);
