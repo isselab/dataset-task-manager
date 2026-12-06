@@ -6,6 +6,7 @@ import model.TaskPriority;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
+import java.util.List;
 import java.util.UUID;
 import repository.TaskRepository;
 
@@ -34,6 +35,23 @@ public final class TaskService {
         return task;
     }
     // &end[CreateTasks]
+
+    // &begin[RenameTasks]
+    public boolean renameTask(Task task, String newTitle) {
+        if (task == null || newTitle == null || newTitle.trim().isEmpty()) return false;
+        task.setTitle(newTitle.trim());
+        refreshTask(task);
+        return true;
+    }
+    // &end[RenameTasks]
+
+    // &begin[DeleteTasks]
+    public void deleteTask(Task task) {
+        if (task == null) return;
+        task.setTagIds(List.of()); // &line[DeleteTasks,AssignTaskTags]
+        tasks.remove(task);
+    }
+    // &end[DeleteTasks]
 
     public void restore(Task task) {
         tasks.add(task);
