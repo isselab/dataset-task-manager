@@ -1,0 +1,15 @@
+TaskManager
+    TaskManagement
+        CreateTasks
+        DeleteTasks
+        RenameTasks
+        TaskPriority
+        TaskOrdering
+    TaskQuery
+    PersistTasks
+    Tags
+        CreateTags
+        RenameTags
+        DeleteTags
+    AssignTaskTags
+    PersistTags
