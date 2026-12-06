@@ -1,5 +1,6 @@
 package service;
 
+import model.Subtask;
 import model.Tag;
 import model.Task;
 import model.TaskPriority;
@@ -80,4 +81,41 @@ public final class TaskService {
         if (tag != null) task.removeTagId(tag.id());
     }
     // &end[AssignTaskTags]
+
+    // &begin[CreateSubtasks]
+    public Subtask createSubtask(Task task, String title) {
+        if (task == null || !tasks.contains(task) || title == null || title.trim().isEmpty()) return null;
+        Subtask subtask = new Subtask(UUID.randomUUID().toString(), title.trim(), false);
+        task.addSubtask(subtask);
+        refreshTask(task);
+        return subtask;
+    }
+    // &end[CreateSubtasks]
+
+    // &begin[RenameSubtasks]
+    public boolean renameSubtask(Task task, Subtask subtask, String title) {
+        if (task == null || subtask == null || !task.getSubtasks().contains(subtask)
+                || title == null || title.trim().isEmpty()) return false;
+        subtask.setTitle(title);
+        refreshTask(task);
+        return true;
+    }
+    // &end[RenameSubtasks]
+
+    // &begin[CompleteSubtasks]
+    public boolean setSubtaskCompleted(Task task, Subtask subtask, boolean completed) {
+        if (task == null || subtask == null || !task.getSubtasks().contains(subtask)) return false;
+        subtask.setCompleted(completed);
+        refreshTask(task);
+        return true;
+    }
+    // &end[CompleteSubtasks]
+
+    // &begin[DeleteSubtasks]
+    public boolean deleteSubtask(Task task, Subtask subtask) {
+        if (task == null || subtask == null || !task.removeSubtask(subtask)) return false;
+        refreshTask(task);
+        return true;
+    }
+    // &end[DeleteSubtasks]
 }

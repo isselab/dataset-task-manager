@@ -6,6 +6,11 @@ TaskManager
         TaskPriorityLevels
         TaskOrdering
         TaskDueDates
+        Subtasks
+            CreateSubtasks
+            RenameSubtasks
+            CompleteSubtasks
+            DeleteSubtasks
     TaskQuery
     PersistTasks
     Tags
@@ -14,3 +19,4 @@ TaskManager
         DeleteTags
     AssignTaskTags
     PersistTags
+    PersistSubtasks

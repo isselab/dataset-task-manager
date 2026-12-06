@@ -1,5 +1,6 @@
 package controller;
 
+import model.Subtask;
 import model.Task;
 import model.TaskPriority;
 import service.TagService;
@@ -139,7 +140,61 @@ public final class TaskDialogController extends ListCell<Task> {
         row.getChildren().add(rename); // &line[RenameTasks]
         row.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(titleInput, Priority.ALWAYS);
-        setGraphic(row);
+        // &begin[Subtasks]
+        VBox subtaskList = new VBox(4);
+        subtaskList.setPadding(new Insets(0, 0, 0, 24));
+        for (Subtask subtask : task.getSubtasks()) {
+            // &begin[CompleteSubtasks]
+            CheckBox subtaskDone = new CheckBox();
+            subtaskDone.setSelected(subtask.isCompleted());
+            subtaskDone.setOnAction(event -> {
+                taskService.setSubtaskCompleted(task, subtask, subtaskDone.isSelected());
+                taskService.save();
+                updateItem(task, false);
+            });
+            // &end[CompleteSubtasks]
+            // &begin[RenameSubtasks]
+            TextField subtaskTitle = new TextField(subtask.getTitle());
+            Button renameSubtask = new Button("Rename");
+            renameSubtask.setOnAction(event -> {
+                if (taskService.renameSubtask(task, subtask, subtaskTitle.getText())) {
+                    taskService.save();
+                    updateItem(task, false);
+                }
+            });
+            // &end[RenameSubtasks]
+            // &begin[DeleteSubtasks]
+            Button deleteSubtask = new Button("Delete");
+            deleteSubtask.setOnAction(event -> {
+                if (taskService.deleteSubtask(task, subtask)) {
+                    taskService.save();
+                    updateItem(task, false);
+                }
+            });
+            // &end[DeleteSubtasks]
+            HBox subtaskRow = new HBox(8, subtaskDone, subtaskTitle, renameSubtask, deleteSubtask);
+            subtaskRow.setAlignment(Pos.CENTER_LEFT);
+            HBox.setHgrow(subtaskTitle, Priority.ALWAYS);
+            subtaskList.getChildren().add(subtaskRow);
+        }
+        // &begin[CreateSubtasks]
+        TextField subtaskInput = new TextField();
+        subtaskInput.setPromptText("New subtask");
+        Button addSubtask = new Button("Add subtask");
+        addSubtask.setOnAction(event -> {
+            if (taskService.createSubtask(task, subtaskInput.getText()) != null) {
+                taskService.save();
+                updateItem(task, false);
+            }
+        });
+        subtaskInput.setOnAction(event -> addSubtask.fire());
+        HBox subtaskForm = new HBox(8, subtaskInput, addSubtask);
+        HBox.setHgrow(subtaskInput, Priority.ALWAYS);
+        subtaskList.getChildren().add(subtaskForm);
+        // &end[CreateSubtasks]
+        VBox container = new VBox(6, row, subtaskList);
+        // &end[Subtasks]
+        setGraphic(container); // &line[Subtasks]
     }
 
     private Label createTagChip(model.Tag tag) {
