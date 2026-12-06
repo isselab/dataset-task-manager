@@ -7,10 +7,15 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import java.util.UUID;
+import java.util.function.Predicate;
 import repository.TaskRepository;
 
 
 public final class TaskService {
+    public static final String ALL_TASKS = "All tasks";
+    public static final String OPEN_TASKS = "Open tasks";
+    public static final String COMPLETED_TASKS = "Completed tasks";
+
     private final TaskRepository repository;
     private final ObservableList<Task> tasks = FXCollections.observableArrayList();
 
@@ -51,6 +56,19 @@ public final class TaskService {
         int index = tasks.indexOf(task);
         if (index >= 0) tasks.set(index, task);
     }
+
+    // &begin[TaskQuery]
+    public Predicate<Task> queryPredicate(String searchText, String status) {
+        String keyword = searchText == null ? "" : searchText.trim().toLowerCase(); // &line[KeywordSearch]
+        boolean openOnly = OPEN_TASKS.equals(status); // &line[StatusFilter]
+        boolean completedOnly = COMPLETED_TASKS.equals(status); // &line[StatusFilter]
+        return task -> (keyword.isEmpty()
+                || task.getTitle().toLowerCase().contains(keyword)
+                || task.getDescription().toLowerCase().contains(keyword))
+                && (!openOnly || !task.isCompleted())
+                && (!completedOnly || task.isCompleted()); // &line[KeywordSearch,StatusFilter]
+    }
+    // &end[TaskQuery]
 
     // &begin[AssignTaskTags]
     public void assignTag(Task task, Tag tag) {

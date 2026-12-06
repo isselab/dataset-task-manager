@@ -61,21 +61,12 @@ public final class MainController {
         // &end[KeywordSearch]
         // &begin[StatusFilter]
         ComboBox<String> statusFilter = new ComboBox<>();
-        statusFilter.getItems().addAll("All tasks", "Open tasks", "Completed tasks");
+        statusFilter.getItems().addAll(TaskService.ALL_TASKS, TaskService.OPEN_TASKS, TaskService.COMPLETED_TASKS);
         statusFilter.getSelectionModel().selectFirst();
-        Runnable applyTaskFilters = () -> {
-            String keyword = searchInput.getText().trim().toLowerCase();
-            String status = statusFilter.getValue();
-            filteredTasks.setPredicate(task -> (keyword.isEmpty()
-                    || task.getTitle().toLowerCase().contains(keyword)
-                    || task.getDescription().toLowerCase().contains(keyword))
-                    && (!"Open tasks".equals(status) || !task.isCompleted())
-                    && (!"Completed tasks".equals(status) || task.isCompleted()));
-        };
-        statusFilter.valueProperty().addListener((observable, oldValue, newValue) -> applyTaskFilters.run());
-        searchInput.textProperty().addListener((observable, oldValue, newValue) -> {
-            applyTaskFilters.run();
-        });
+        javafx.beans.InvalidationListener applyTaskQuery = observable ->
+                filteredTasks.setPredicate(taskService.queryPredicate(searchInput.getText(), statusFilter.getValue())); // &line[TaskQuery]
+        statusFilter.valueProperty().addListener(applyTaskQuery);
+        searchInput.textProperty().addListener(applyTaskQuery); // &line[KeywordSearch]
         // &end[StatusFilter]
         // &begin[TaskPriority]
         SortedList<Task> sortedTasks = new SortedList<>(filteredTasks);
