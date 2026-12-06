@@ -67,6 +67,7 @@ final class JsonFileStore {
             }
             json.append("]");
             // &end[PersistSubtasks]
+            json.append(",\"archived\":").append(task.isArchived()); // &line[PersistArchivedTasks]
             json.append('}');
         }
         json.append("]}");
@@ -142,7 +143,13 @@ final class JsonFileStore {
                     expect(']');
                 }
                 // &end[PersistSubtasks]
-                expect('}'); result.add(new Task(id, title, description, tagIds, completed, priority, dueDate, subtasks)); consumeComma();
+                // &begin[PersistArchivedTasks]
+                boolean archived = false;
+                if (at(',')) { expect(','); expectField("archived"); archived = readBoolean(); }
+                // &end[PersistArchivedTasks]
+                Task task = new Task(id, title, description, tagIds, completed, priority, dueDate, subtasks);
+                task.setArchived(archived); // &line[PersistArchivedTasks]
+                expect('}'); result.add(task); consumeComma();
             }
             return result;
         }

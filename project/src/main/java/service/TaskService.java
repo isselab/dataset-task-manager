@@ -115,6 +115,24 @@ public final class TaskService {
     // &end[DeleteSubtasks]
     // &end[Subtasks]
 
+    // &begin[ArchiveTasks]
+    public boolean archiveTask(Task task) {
+        if (task == null || !tasks.contains(task) || task.isArchived()) return false;
+        task.setArchived(true);
+        refreshTask(task);
+        return true;
+    }
+    // &end[ArchiveTasks]
+
+    // &begin[RestoreTasks]
+    public boolean restoreTask(Task task) {
+        if (task == null || !tasks.contains(task) || !task.isArchived()) return false;
+        task.setArchived(false);
+        refreshTask(task);
+        return true;
+    }
+    // &end[RestoreTasks]
+
     // &begin[DeleteTasks]
     public boolean deleteTask(Task task) {
         if (task == null || !tasks.contains(task)) return false;

@@ -11,8 +11,14 @@ public final class TaskQuery implements Predicate<Task> {
 
     private final String searchText;
     private final String status;
+    private final boolean showArchived;
 
     public TaskQuery(String searchText, String status) {
+        this(searchText, status, false);
+    }
+
+    public TaskQuery(String searchText, String status, boolean showArchived) {
+        this.showArchived = showArchived;
         this.searchText = searchText == null ? "" : searchText.trim().toLowerCase();
         this.status = status;
     }
@@ -25,6 +31,7 @@ public final class TaskQuery implements Predicate<Task> {
         boolean matchesStatus = !OPEN_TASKS.equals(status) && !COMPLETED_TASKS.equals(status)
                 || OPEN_TASKS.equals(status) && !task.isCompleted()
                 || COMPLETED_TASKS.equals(status) && task.isCompleted();
-        return matchesSearch && matchesStatus;
+        boolean matchesArchive = showArchived || !task.isArchived(); // &line[ShowArchivedTasks]
+        return matchesSearch && matchesStatus && matchesArchive; // &line[ShowArchivedTasks]
     }
 }

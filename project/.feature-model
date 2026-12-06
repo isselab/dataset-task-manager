@@ -2,6 +2,8 @@ TaskManager
     TaskManagement
         CreateTasks
         DeleteTasks
+        ArchiveTasks
+        RestoreTasks
         RenameTasks
         TaskPriorityLevels
         TaskOrdering
@@ -14,7 +16,9 @@ TaskManager
             DeleteSubtasks
             PersistSubtasks
     TaskQuery
+        ShowArchivedTasks
     PersistTasks
+        PersistArchivedTasks
     Tags
         CreateTags
         RenameTags

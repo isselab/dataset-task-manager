@@ -12,6 +12,7 @@ public final class Task {
     private boolean completed;
     private TaskPriority priority;
     private LocalDate dueDate;
+    private boolean archived;
     private final List<Subtask> subtasks; // &line[Subtasks]
 
     public Task(String id, String title) {
@@ -110,6 +111,16 @@ public final class Task {
     public boolean isOverdue() {
         return dueDate != null && dueDate.isBefore(LocalDate.now());
     }
+
+    // &begin[ArchiveTasks,RestoreTasks]
+    public boolean isArchived() {
+        return archived;
+    }
+
+    public void setArchived(boolean archived) {
+        this.archived = archived;
+    }
+    // &end[ArchiveTasks,RestoreTasks]
 
     public void setTagIds(List<String> tagIds) {
         this.tagIds.clear();
