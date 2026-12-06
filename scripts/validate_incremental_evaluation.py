@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independently check a prepared 28-run package, without installing or Git writes."""
+"""Independently check prepared series packages, without installing or Git writes."""
 import argparse
 from collections import Counter, defaultdict
 import csv
@@ -36,8 +36,9 @@ def ratio(a, b):
 
 def validate(package):
     manifest = json.loads((package / "manifest.json").read_text())
-    assert len(manifest["runs"]) == 28
-    assert len({r["branch"] for r in manifest["runs"]}) == 28
+    series = {r["series"] for r in manifest["runs"]}
+    assert len(manifest["runs"]) == 14 * len(series)
+    assert len({r["branch"] for r in manifest["runs"]}) == len(manifest["runs"])
     sources = defaultdict(list)
     for run in manifest["runs"]:
         branch, step = run["branch"], run["step"]
@@ -110,13 +111,13 @@ def validate(package):
         metrics_sha = digest(base / f"results/{step}/metrics.csv")
         for record in metrics:
             sources[run["series"]].append({**record,"branch":branch,"step":step,"source_metrics_sha256":metrics_sha})
-    for series in ("base", "v2"):
-        assert {r["step"] for r in manifest["runs"] if r["series"]==series} == {f"step-{i:03}" for i in range(1,15)}
-        base = package / f"main/evaluation/averages_{series}"
+    for cohort in series:
+        assert {r["step"] for r in manifest["runs"] if r["series"]==cohort} == {f"step-{i:03}" for i in range(1,15)}
+        base = package / f"main/evaluation/averages_{cohort}"
         source = rows(base / "source_metrics.csv")
         assert len(source) == 14*14
         saved = {(r["branch"],r["metric"]):r for r in source}
-        for record in sources[series]:
+        for record in sources[cohort]:
             expected = saved[record["branch"],record["metric"]]
             assert all(expected[k] == v for k,v in record.items())
         for aggregate in rows(base / "averages.csv"):
@@ -138,7 +139,7 @@ def validate(package):
                 check(aggregate[key], expected)
     for transfer in manifest["transfers"]:
         assert digest(Path(transfer["source"])) == transfer["sha256"]
-    print("PASS: 28 runs, 392 metric rows, exact-match multiplicities, one-to-one evidence, all formulas and both averages.")
+    print(f"PASS: {len(manifest['runs'])} runs, {196*len(series)} metric rows, exact-match multiplicities, one-to-one evidence, all formulas and selected averages.")
 
 
 if __name__ == "__main__":

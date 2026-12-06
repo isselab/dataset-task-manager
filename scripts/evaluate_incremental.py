@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate step contributions in the latest numeric run of both agent series.
+"""Evaluate step contributions in the latest numeric run of selected agent series.
 
 Python 3.10+ and JDK 21+. Preparation writes only this repository and a temporary
 package directory. --install copies prepared branch artifacts to existing branch
@@ -142,19 +142,22 @@ def project_snapshot(commit, parser):
                 folders=sorted(folders), fragments=fragments, invalid=sorted(invalid), notes=notes)
 
 
-def selected_runs():
+def selected_runs(series=("base", "v2")):
+    requested = set(series)
     selected = {}
     for branch in git("for-each-ref", "--format=%(refname:short)", "refs/heads").decode().splitlines():
-        match = re.fullmatch(r"eval-(v2-)?step-(\d+)-run-(\d+)", branch)
+        match = re.fullmatch(r"eval-(?:(v2(?:\.01)?)-)?step-(\d+)-run-(\d+)", branch)
         if match:
-            series, step, run = "v2" if match[1] else "base", int(match[2]), int(match[3])
-            key = series, step
+            cohort, step, run = match[1] or "base", int(match[2]), int(match[3])
+            if cohort not in requested:
+                continue
+            key = cohort, step
             if key not in selected or run > selected[key][0]:
                 selected[key] = run, branch
-    for series in ("base", "v2"):
-        steps = {step for cohort, step in selected if cohort == series}
+    for cohort in requested:
+        steps = {step for group, step in selected if group == cohort}
         if steps != set(range(1, 15)):
-            raise ValueError(f"Expected steps 001–014 for {series}; found {sorted(steps)}")
+            raise ValueError(f"Expected steps 001–014 for {cohort}; found {sorted(steps)}")
     trees = {}
     for block in git("worktree", "list", "--porcelain").decode().split("\n\n"):
         fields = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
@@ -396,6 +399,43 @@ def save_comparisons(destination, sources, aggregates):
     save(destination, "evaluation/averages/README.md", "# Enhanced averages: compatibility path\n\nReplaced with the same 14-step incremental results as [averages_v2](../averages_v2/README.md). The former cumulative six-run averages are superseded. Use averages_v2 for new comparisons.\n")
 
 
+def compare_v201(destination, aggregate):
+    """Add a comparison without rewriting either earlier version's artifacts."""
+    previous = {}
+    for version in ("base", "v2"):
+        path = ROOT / f"evaluation/averages_{version}/averages.csv"
+        if not path.exists():
+            return ""
+        previous[version] = {(r["metric"], r["averaging"]): r for r in read_rows(path)}
+        assert all(int(r["runs_total"]) == 14 for r in previous[version].values())
+    records = []
+    for row in aggregate:
+        result = dict(metric=row["metric"], averaging=row["averaging"])
+        for score in ("precision", "recall", "f1"):
+            for version in ("base", "v2"):
+                value = previous[version][row["metric"], row["averaging"]][score]
+                result[version + "_" + score] = float(value) if value else None
+            result["v201_" + score] = row[score]
+            for version in ("base", "v2"):
+                old = result[version + "_" + score]
+                result[f"v201_minus_{version}_{score}_pp"] = 100*(row[score]-old) if row[score] is not None and old is not None else None
+        records.append(result)
+    save(destination, "evaluation/averages_v2.01/comparison_with_previous.csv", csv_bytes(list(records[0]), records))
+    lines = ["\n## Comparison with previous versions\n",
+             "All three versions use the same 14 steps and step-contribution scoring rules. Values below are macro F1.\n",
+             "| Metric | Base | V2 | V2.01 |", "| --- | ---: | ---: | ---: |"]
+    for row in aggregate:
+        if row["averaging"] == "macro" and row["metric"] in PRIMARY:
+            old = [float(previous[v][row["metric"], "macro"]["f1"]) for v in ("base", "v2")]
+            lines.append(f"| {row['metric']} | {percent(old[0])} | {percent(old[1])} | {percent(row['f1'])} |")
+    lines.extend(["", "`comparison_with_previous.csv` includes precision, recall and F1 for both averaging methods. Changes are percentage points: v2.01 minus the earlier version.\n",
+                  "## Interpretation\n",
+                  "These are reference-overlap scores. Reviewed fragment correspondences are judgments by the evaluator; the saved pairs make them inspectable. More specific child features are not collapsed into broader parent features, and file mappings do not supply inline statement matches. See each branch's source/review notes for these differences.\n",
+                  "Explicit file-mapping scores use 13 steps because step 010 has an incomplete reference mapping file. Folder mappings are undefined where neither side supplies them. Retired and unknown feature-reference metrics are count checks with zero expected, rather than precision/recall/F1 scores.\n",
+                  "For metric definitions and macro/micro examples, see [the explanation](../averages_v2/README.md#what-precision-recall-and-f1-mean). V2.01's aliases and extra role pairs are saved in [reviewed_correspondences_v2.01.json](../reviewed_correspondences_v2.01.json).\n"])
+    return "\n".join(lines)
+
+
 METHODOLOGY = """# Evaluation of step contributions
 
 Scope identifier: `step_delta_v1`. These results replace cumulative-state evaluation.
@@ -491,7 +531,7 @@ def package_run(package, config, reference, generated, metrics, comparisons):
     save(package, base + "/metrics.csv", csv_bytes(METRIC_FIELDS, metrics))
     save(package, base + "/comparison.csv", csv_bytes(COMPARISON_FIELDS, comparisons))
     save(package, base + "/run.json", json.dumps(config, indent=2) + "\n")
-    notes = "\n".join("- " + note for note in reference["notes"] + generated["notes"])
+    notes = "\n".join("- " + note for note in reference["notes"] + generated["notes"] + config.get("review_notes", []))
     report = (f"# {config['branch']}: step-specific evaluation\n\nScope: `{SCOPE}`.\n\n"
               f"Generated commit: {config['commit']}\n\nStarting version: {config['before_version']} "
               f"({config['before_commit']}). Reference tag: {config['after_version']} "
@@ -558,9 +598,10 @@ def reference_snapshots(config, parser):
     return norm.incremental_snapshot(after, before), before
 
 
-def prepare(output, review_file=None):
+def prepare(output, review_file=None, series=("base", "v2")):
     norm.ROOT = ROOT
-    runs = selected_runs()
+    runs = selected_runs(series)
+    new_series_only = tuple(series) == ("v2.01",)
     reference_commit = git("rev-parse", "HEAD").decode().strip()
     overrides = json.loads(review_file.read_text(encoding="utf-8")) if review_file else {}
     all_source, all_averages, transfers, summaries, saved_reviews = {}, {}, [], [], {}
@@ -608,6 +649,7 @@ def prepare(output, review_file=None):
             config = {**run, "scope": SCOPE, "reference_commit": reference_commit,
                       "before_version": metadata["before_version"], "after_version": metadata["after_version"],
                       "before_commit": before_commit, "aliases": aliases, "reviewed": reviewed,
+                      "review_notes": override.get("notes", []),
                       "retired_features": retired, "all_generated_references": sorted(all_refs),
                       "reference_fragments_sha256": sha(csv_bytes(FRAGMENT_FIELDS, reference["fragments"])),
                       "generated_fragments_sha256": sha(csv_bytes(FRAGMENT_FIELDS, generated["fragments"]))}
@@ -616,7 +658,8 @@ def prepare(output, review_file=None):
                           for r, g, reason in alignment if reason.startswith("Reviewed role correspondence:")}
             config["reviewed"] = [pair for pair in reviewed
                                   if (tuple(pair["reference"]), tuple(pair["generated"])) in used_roles]
-            saved_reviews[run["branch"]] = dict(commit=run["commit"], aliases=aliases, reviewed=config["reviewed"])
+            saved_reviews[run["branch"]] = dict(commit=run["commit"], aliases=aliases,
+                                               reviewed=config["reviewed"], notes=config["review_notes"])
             package = output / run["branch"]
             package_run(package, config, reference, generated, metrics, comparisons)
             for path in package.rglob("*"):
@@ -648,13 +691,24 @@ def prepare(output, review_file=None):
         report += "\n\nSee [methodology](../METHODOLOGY.md). `source_metrics.csv` pins all inputs and their hashes.\n\n"
         report += "| Step | Selected branch | Implementation commit |\n| --- | --- | --- |\n"
         report += "\n".join(f"| {r['step']} | {r['branch']} | {r['commit']} |" for r in runs if r["series"] == series)
-        report += "\n\nReproduce averages from saved inputs: `python scripts/evaluate_incremental.py --averages-only`.\n"
+        report += f"\n\nReproduce averages from saved inputs: `python scripts/evaluate_incremental.py --averages-only --series {series}`.\n"
+        if series == "v2.01":
+            report += compare_v201(output / "main", aggregate)
         save(output / "main", base + "/README.md", report)
-    save_comparisons(output / "main", all_source, all_averages)
+    if "base" in all_source and "v2" in all_source:
+        save_comparisons(output / "main", all_source, all_averages)
     save(output / "main", "evaluation/METHODOLOGY.md", METHODOLOGY)
-    save(output / "main", "evaluation/reviewed_correspondences.json", json.dumps(saved_reviews, indent=2) + "\n")
+    review_name = "reviewed_correspondences_v2.01.json" if new_series_only else "reviewed_correspondences.json"
+    save(output / "main", "evaluation/" + review_name, json.dumps(saved_reviews, indent=2) + "\n")
     save(output / "main", "evaluation/ground_truth/README.md", "# Step-specific ground truth\n\nSteps 001–015 contain only their post-step traceability contributions. See [methodology](../METHODOLOGY.md). Step 015 is excluded from averages because there are no corresponding runs. Reproduce: `python scripts/normalize_ground_truth.py`.\n")
-    save(output, "manifest.json", json.dumps(dict(scope=SCOPE, reference_commit=reference_commit, runs=runs, transfers=transfers, summary=summaries), indent=2) + "\n")
+    manifest = dict(scope=SCOPE, reference_commit=reference_commit, runs=runs, transfers=transfers, summary=summaries)
+    if new_series_only:
+        # Reference exports remain available for validation; install only the new
+        # series so earlier results and their explanatory READMEs stay intact.
+        manifest["main_install"] = [str(path.relative_to(output / "main")).replace("\\", "/")
+                                    for path in (output / "main").rglob("*") if path.is_file()
+                                    and ("averages_v2.01" in path.parts or path.name == review_name)]
+    save(output, "manifest.json", json.dumps(manifest, indent=2) + "\n")
     return output
 
 
@@ -671,15 +725,16 @@ def install(output):
         Path(item["destination"]).parent.mkdir(parents=True, exist_ok=True)
         Path(item["destination"]).write_bytes(Path(item["source"]).read_bytes())
     for path in (output / "main").rglob("*"):
-        if path.is_file():
+        if path.is_file() and ("main_install" not in manifest or
+                              path.relative_to(output / "main").as_posix() in manifest["main_install"]):
             save(ROOT, path.relative_to(output / "main"), path.read_bytes())
-    print(f"Installed {len(manifest['runs'])} branch evaluations and both 14-run averages; no Git mutations.")
+    print(f"Installed {len(manifest['runs'])} branch evaluations and selected series averages; no Git mutations.")
 
 
-def averages_only():
+def averages_only(series=("base", "v2")):
     sources, aggregates = {}, {}
-    for series in ("base", "v2"):
-        base = ROOT / f"evaluation/averages_{series}"
+    for cohort in series:
+        base = ROOT / f"evaluation/averages_{cohort}"
         source = read_rows(base / "source_metrics.csv")
         assert len({row["branch"] for row in source}) == 14
         for row in source:
@@ -687,11 +742,14 @@ def averages_only():
                 row[key] = int(row[key]) if row[key] else None
             for key in ("precision", "recall", "f1"):
                 row[key] = float(row[key]) if row[key] else None
-        sources[series] = source
-        aggregates[series] = averages(source, 14)
-        save(base, "averages.csv", csv_bytes(AVERAGE_FIELDS, aggregates[series]))
-    save_comparisons(ROOT, sources, aggregates)
-    print("Reproduced both averages from pinned source snapshots.")
+        sources[cohort] = source
+        aggregates[cohort] = averages(source, 14)
+        save(base, "averages.csv", csv_bytes(AVERAGE_FIELDS, aggregates[cohort]))
+        if cohort == "v2.01":
+            compare_v201(ROOT, aggregates[cohort])
+    if "base" in sources and "v2" in sources:
+        save_comparisons(ROOT, sources, aggregates)
+    print("Reproduced selected averages from pinned source snapshots.")
 
 
 def main():
@@ -700,17 +758,19 @@ def main():
     parser.add_argument("--review-file", type=Path, help="Additional explicit aliases and reviewed role pairs")
     parser.add_argument("--install", type=Path, help="Install a previously prepared and reviewed package")
     parser.add_argument("--averages-only", action="store_true")
+    parser.add_argument("--series", nargs="+", choices=("base", "v2", "v2.01"), default=["base", "v2"])
     args = parser.parse_args()
     if args.averages_only:
-        averages_only()
+        averages_only(args.series)
     elif args.install:
         install(args.install)
     else:
         destination = args.prepare or Path(tempfile.mkdtemp(prefix="dataset-incremental-"))
         review_file = args.review_file
-        if review_file is None and (ROOT / "evaluation/reviewed_correspondences.json").exists():
-            review_file = ROOT / "evaluation/reviewed_correspondences.json"
-        prepare(destination, review_file)
+        review_name = "reviewed_correspondences_v2.01.json" if args.series == ["v2.01"] else "reviewed_correspondences.json"
+        if review_file is None and (ROOT / "evaluation" / review_name).exists():
+            review_file = ROOT / "evaluation" / review_name
+        prepare(destination, review_file, args.series)
         print("Prepared at " + str(destination))
 
 
